@@ -1,0 +1,1 @@
+- [API server base path](api-server-base-path.md) — api-server routes are mounted under `/api` per openapi `servers` entry; curl/test against `/api/...`, not root.

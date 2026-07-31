@@ -1,0 +1,470 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: draws
+    description: Historical lottery draw data
+  - name: predict
+    description: Model training and prediction
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /draws:
+    get:
+      operationId: listDraws
+      tags: [draws]
+      summary: List historical draws for the active dataset
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawList"
+    post:
+      operationId: uploadDraws
+      tags: [draws]
+      summary: Replace the active dataset with a user-supplied table of historical draws
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadDrawsRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawList"
+    delete:
+      operationId: resetDraws
+      tags: [draws]
+      summary: Reset to the bundled sample dataset
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawList"
+
+  /draws/summary:
+    get:
+      operationId: getDrawSummary
+      tags: [draws]
+      summary: Frequency, hot/cold, and distribution stats for the active dataset
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DrawSummary"
+
+  /predict/run:
+    post:
+      operationId: runPrediction
+      tags: [predict]
+      summary: Train the RL agent and 3 boosting models on the active dataset and produce a prediction + backtest
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunPredictionRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionResult"
+
+  /predict/latest:
+    get:
+      operationId: getLatestPrediction
+      tags: [predict]
+      summary: Fetch the most recent prediction result for the active dataset, if any
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionResult"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    Draw:
+      type: object
+      properties:
+        drawNumber:
+          type: integer
+        date:
+          type: string
+        numbers:
+          type: array
+          items:
+            type: integer
+        strongNumber:
+          type: integer
+          nullable: true
+      required:
+        - drawNumber
+        - date
+        - numbers
+
+    DrawList:
+      type: object
+      properties:
+        draws:
+          type: array
+          items:
+            $ref: "#/components/schemas/Draw"
+        maxNumber:
+          type: integer
+        maxStrongNumber:
+          type: integer
+        numbersPerDraw:
+          type: integer
+        source:
+          type: string
+          enum: [sample, uploaded]
+      required:
+        - draws
+        - maxNumber
+        - maxStrongNumber
+        - numbersPerDraw
+        - source
+
+    UploadDrawsRequest:
+      type: object
+      properties:
+        draws:
+          type: array
+          items:
+            $ref: "#/components/schemas/Draw"
+        maxNumber:
+          type: integer
+        maxStrongNumber:
+          type: integer
+        numberOfStars:
+          type: integer
+          description: How many star/bonus numbers this lottery uses per draw (e.g. 2 for Euromillones, 1 for others)
+      required:
+        - draws
+
+    NumberFrequency:
+      type: object
+      properties:
+        number:
+          type: integer
+        count:
+          type: integer
+        percentage:
+          type: number
+        gap:
+          type: integer
+        lastSeenDraw:
+          type: integer
+          nullable: true
+      required:
+        - number
+        - count
+        - percentage
+        - gap
+
+    DrawSummary:
+      type: object
+      properties:
+        totalDraws:
+          type: integer
+        frequencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberFrequency"
+        strongFrequencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberFrequency"
+        hotNumbers:
+          type: array
+          items:
+            type: integer
+        coldNumbers:
+          type: array
+          items:
+            type: integer
+        overdueNumbers:
+          type: array
+          items:
+            type: integer
+        avgSum:
+          type: number
+        avgEvenCount:
+          type: number
+        sumHistogram:
+          type: array
+          items:
+            type: object
+            properties:
+              bucket:
+                type: string
+              count:
+                type: integer
+            required: [bucket, count]
+        oddEvenTrend:
+          type: array
+          items:
+            type: object
+            properties:
+              drawNumber:
+                type: integer
+              oddCount:
+                type: integer
+              evenCount:
+                type: integer
+            required: [drawNumber, oddCount, evenCount]
+      required:
+        - totalDraws
+        - frequencies
+        - strongFrequencies
+        - hotNumbers
+        - coldNumbers
+        - overdueNumbers
+        - avgSum
+        - avgEvenCount
+        - sumHistogram
+        - oddEvenTrend
+
+    RunPredictionRequest:
+      type: object
+      properties:
+        backtestSplit:
+          type: number
+          description: Fraction of most recent draws held out for backtesting (0.1-0.4)
+        episodes:
+          type: integer
+          description: Number of Q-learning training episodes for the RL agent
+
+    NumberScore:
+      type: object
+      properties:
+        number:
+          type: integer
+        score:
+          type: number
+      required:
+        - number
+        - score
+
+    ModelResult:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        predictedNumbers:
+          type: array
+          items:
+            type: integer
+        predictedStrongNumber:
+          type: integer
+          nullable: true
+        predictedStrongNumbers:
+          type: array
+          items:
+            type: integer
+        scores:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberScore"
+        backtestHitRate:
+          type: number
+          description: Average fraction of drawn numbers matched per backtest draw
+        backtestAvgMatches:
+          type: number
+        featureImportance:
+          type: array
+          items:
+            type: object
+            properties:
+              feature:
+                type: string
+              importance:
+                type: number
+            required: [feature, importance]
+      required:
+        - name
+        - description
+        - predictedNumbers
+        - scores
+        - backtestHitRate
+        - backtestAvgMatches
+        - featureImportance
+
+    RLAgentResult:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        predictedNumbers:
+          type: array
+          items:
+            type: integer
+        predictedStrongNumber:
+          type: integer
+          nullable: true
+        predictedStrongNumbers:
+          type: array
+          items:
+            type: integer
+        scores:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberScore"
+        backtestHitRate:
+          type: number
+        backtestAvgMatches:
+          type: number
+        rewardCurve:
+          type: array
+          items:
+            type: object
+            properties:
+              episode:
+                type: integer
+              avgReward:
+                type: number
+            required: [episode, avgReward]
+        explorationRate:
+          type: number
+      required:
+        - name
+        - description
+        - predictedNumbers
+        - scores
+        - backtestHitRate
+        - backtestAvgMatches
+        - rewardCurve
+        - explorationRate
+
+    EnsembleResult:
+      type: object
+      properties:
+        predictedNumbers:
+          type: array
+          items:
+            type: integer
+        predictedStrongNumber:
+          type: integer
+          nullable: true
+        predictedStrongNumbers:
+          type: array
+          items:
+            type: integer
+        scores:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberScore"
+        backtestHitRate:
+          type: number
+        backtestAvgMatches:
+          type: number
+        modelWeights:
+          type: array
+          items:
+            type: object
+            properties:
+              model:
+                type: string
+              weight:
+                type: number
+            required: [model, weight]
+      required:
+        - predictedNumbers
+        - scores
+        - backtestHitRate
+        - backtestAvgMatches
+        - modelWeights
+
+    PredictionResult:
+      type: object
+      properties:
+        generatedAt:
+          type: string
+        totalDraws:
+          type: integer
+        trainDraws:
+          type: integer
+        testDraws:
+          type: integer
+        gradientBoosting:
+          $ref: "#/components/schemas/ModelResult"
+        adaBoosting:
+          $ref: "#/components/schemas/ModelResult"
+        xgBoosting:
+          $ref: "#/components/schemas/ModelResult"
+        rlAgent:
+          $ref: "#/components/schemas/RLAgentResult"
+        compositeRL:
+          $ref: "#/components/schemas/RLAgentResult"
+        ensemble:
+          $ref: "#/components/schemas/EnsembleResult"
+        modelComparison:
+          type: array
+          items:
+            type: object
+            properties:
+              model:
+                type: string
+              hitRate:
+                type: number
+              avgMatches:
+                type: number
+            required: [model, hitRate, avgMatches]
+      required:
+        - generatedAt
+        - totalDraws
+        - trainDraws
+        - testDraws
+        - gradientBoosting
+        - adaBoosting
+        - xgBoosting
+        - rlAgent
+        - compositeRL
+        - ensemble
+        - modelComparison
