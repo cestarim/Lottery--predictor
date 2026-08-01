@@ -360,7 +360,18 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  // Default to sending cookies on every request (session id included — see
+  // api-server/src/middlewares/session.ts) even when the API is on a
+  // different origin than the frontend. Cross-site requests don't attach
+  // cookies unless `credentials: "include"` is set explicitly; without
+  // this, every request would look like a brand-new session server-side.
+  // Callers can still override by passing `credentials` themselves.
+  const response = await fetch(input, {
+    credentials: "include",
+    ...init,
+    method,
+    headers,
+  });
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

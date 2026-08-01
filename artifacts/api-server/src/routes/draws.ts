@@ -11,12 +11,12 @@ import { computeFeaturesAt } from "../lib/lottery/features";
 
 const router: IRouter = Router();
 
-router.get("/draws", (_req, res): void => {
-  const dataset = getDataset();
+router.get("/draws", async (req, res): Promise<void> => {
+  const dataset = await getDataset(req.sessionId);
   res.json(ListDrawsResponse.parse(dataset));
 });
 
-router.post("/draws", (req, res): void => {
+router.post("/draws", async (req, res): Promise<void> => {
   const parsed = UploadDrawsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -38,7 +38,7 @@ router.post("/draws", (req, res): void => {
 
   const sorted = [...draws].sort((a, b) => a.drawNumber - b.drawNumber);
 
-  setDataset({
+  await setDataset(req.sessionId, {
     draws: sorted,
     maxNumber: inferredMaxNumber,
     maxStrongNumber: inferredMaxStrong,
@@ -48,17 +48,17 @@ router.post("/draws", (req, res): void => {
   });
 
   req.log.info({ drawCount: sorted.length }, "Uploaded new lottery dataset");
-  res.json(UploadDrawsResponse.parse(getDataset()));
+  res.json(UploadDrawsResponse.parse(await getDataset(req.sessionId)));
 });
 
-router.delete("/draws", (req, res): void => {
-  const dataset = resetDataset();
+router.delete("/draws", async (req, res): Promise<void> => {
+  const dataset = await resetDataset(req.sessionId);
   req.log.info("Reset lottery dataset to bundled sample");
   res.json(ResetDrawsResponse.parse(dataset));
 });
 
-router.get("/draws/summary", (_req, res): void => {
-  const dataset = getDataset();
+router.get("/draws/summary", async (req, res): Promise<void> => {
+  const dataset = await getDataset(req.sessionId);
   const { draws, maxNumber, maxStrongNumber } = dataset;
 
   const lastSeenDraw = new Map<number, number>();

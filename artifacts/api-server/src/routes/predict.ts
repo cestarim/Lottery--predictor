@@ -17,7 +17,7 @@ router.post("/predict/run", predictRunLimiter, async (req, res): Promise<void> =
     return;
   }
 
-  const dataset = getDataset();
+  const dataset = await getDataset(req.sessionId);
   if (dataset.draws.length < 10) {
     res
       .status(400)
@@ -30,9 +30,10 @@ router.post("/predict/run", predictRunLimiter, async (req, res): Promise<void> =
 
   try {
     // Runs off the main thread — the server stays responsive to other
-    // requests while this trains. See runPredictionInWorker.ts.
+    // requests (and other sessions) while this trains. See
+    // runPredictionInWorker.ts.
     const result = await runPredictionInWorker(dataset, backtestSplit, episodes);
-    setLatestPrediction(result);
+    await setLatestPrediction(req.sessionId, result);
 
     req.log.info(
       { totalDraws: result.totalDraws, backtestSplit, episodes },
@@ -45,8 +46,8 @@ router.post("/predict/run", predictRunLimiter, async (req, res): Promise<void> =
   }
 });
 
-router.get("/predict/latest", (_req, res): void => {
-  const latest = getLatestPrediction();
+router.get("/predict/latest", async (req, res): Promise<void> => {
+  const latest = await getLatestPrediction(req.sessionId);
   if (!latest) {
     res.status(404).json({ error: "No prediction has been run yet for the active dataset." });
     return;

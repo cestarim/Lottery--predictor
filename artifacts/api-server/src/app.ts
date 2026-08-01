@@ -1,8 +1,10 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { sessionMiddleware } from "./middlewares/session";
 
 const app: Express = express();
 
@@ -27,17 +29,27 @@ app.use(
 );
 
 // If ALLOWED_ORIGINS is set (comma-separated), only those origins may call
-// the API. Left unset, CORS stays wide open (cors() with no options) — fine
-// for local dev / a quick demo, but set this in any real deployment: a
-// public origin: true is what let any site's JS call /predict/run at all,
-// which is what made the missing rate limit above an actual DoS vector
-// rather than just a theoretical one.
+// the API. Left unset, the request's own Origin is reflected back — fine
+// for local dev / a quick demo, but set ALLOWED_ORIGINS in any real
+// deployment. Either way `credentials: true` is required (not optional)
+// now: the per-session cookie (see middlewares/session.ts) can't be set or
+// read cross-site without it, and browsers refuse to combine `credentials:
+// true` with a wildcard `*` origin, which is why this can no longer fall
+// back to a bare `cors()` call.
 const allowedOrigins = (process.env["ALLOWED_ORIGINS"] ?? "")
   .split(",")
   .map((o) => o.trim())
   .filter(Boolean);
 
-app.use(cors(allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    credentials: true,
+  }),
+);
+
+app.use(cookieParser());
+app.use(sessionMiddleware);
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
